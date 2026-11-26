@@ -26,9 +26,11 @@
  *   M<0-100>        boca: 0 cerrada, 100 abierta
  *   E<0-100>        parpados: 0 abiertos, 100 cerrados
  *   L<pan>,<tilt>   mirada, 0-100 cada eje
- *   B               un parpadeo
+ *   B               un parpadeo (los dos ojos)
+ *   G<0|1>          guino: 0 = ojo izquierdo, 1 = ojo derecho (el otro sigue como estaba)
  *   R               reposo: ojos abiertos, mirada al centro, boca cerrada
- *   A<nombre>       animacion con nombre: saludar, asentir, inclinar_cabeza, despedir, pensar
+ *   A<nombre>       animacion con nombre: saludar, asentir, inclinar_cabeza, despedir, pensar,
+ *                   mirar_arriba, mirar_abajo
  *   I<0|1>          vida propia (parpadeo y mirada automaticos) apagada o encendida
  *   P               ping; responde "OK" (la Pi lo usa para saber que hay alguien)
  */
@@ -73,6 +75,12 @@ int  faseParpadeo = 0;
 unsigned long tParpadeo = 0;
 const unsigned long PARPADEO_CIERRE_MS = 90;
 
+// Guino: igual que el parpadeo pero en UN solo ojo, con su propio estado para no pisar al
+// parpadeo normal si coinciden (el otro ojo se queda como estaba; nada mas lo toca).
+int  faseGuino = 0;
+int  ladoGuino = 0;             // 0 = izquierdo, 1 = derecho
+unsigned long tGuino = 0;
+
 // Animacion con nombre, tambien por pasos.
 int  animPaso = 0;
 unsigned long tAnim = 0;
@@ -109,6 +117,12 @@ void ponerParpados(int cierre) {
   mover(CH_PARPADO_INF_DER, cierre);
 }
 
+// Solo los dos canales de UN ojo; el otro ni se consulta ni se toca.
+void ponerParpadoLado(int lado, int cierre) {
+  if (lado == 0) { mover(CH_PARPADO_SUP_IZQ, cierre); mover(CH_PARPADO_INF_IZQ, cierre); }
+  else           { mover(CH_PARPADO_SUP_DER, cierre); mover(CH_PARPADO_INF_DER, cierre); }
+}
+
 void ponerBoca(int nivel) {
   bocaActual = constrain(nivel, 0, 100);
   mover(CH_BOCA, bocaActual);
@@ -121,6 +135,7 @@ void reposo() {
   mover(CH_TILT, 50);
   ponerBoca(0);
   faseParpadeo = 0;
+  faseGuino = 0;
   animActual = "";
 }
 
@@ -141,6 +156,27 @@ void pasoParpadeo() {
   } else if (faseParpadeo == 2 && ahora - tParpadeo >= PARPADEO_CIERRE_MS) {
     ponerParpados(0);
     faseParpadeo = 0;
+  }
+}
+
+void empezarGuino(int lado) {
+  if (faseGuino != 0) return;           // ya hay uno en curso
+  ladoGuino = lado;
+  faseGuino = 1;
+  tGuino = millis();
+}
+
+// Mismo patron que pasoParpadeo(), en un solo ojo.
+void pasoGuino() {
+  if (faseGuino == 0) return;
+  unsigned long ahora = millis();
+  if (faseGuino == 1) {
+    ponerParpadoLado(ladoGuino, 100);
+    faseGuino = 2;
+    tGuino = ahora;
+  } else if (faseGuino == 2 && ahora - tGuino >= PARPADEO_CIERRE_MS) {
+    ponerParpadoLado(ladoGuino, 0);
+    faseGuino = 0;
   }
 }
 
@@ -173,6 +209,12 @@ void pasoAnimacion() {
     if (animPaso == 0 && dt > 0)   { mover(CH_TILT, 20); mover(CH_PAN, 70); animPaso = 1; tAnim = millis(); }
     else if (animPaso == 1 && dt > 900) { mover(CH_PAN, 35); animPaso = 2; tAnim = millis(); }
     else if (animPaso == 2 && dt > 900) { mover(CH_TILT, 50); mover(CH_PAN, 50); animActual = ""; }
+  } else if (animActual == "mirar_arriba") {
+    if (animPaso == 0 && dt > 0)   { mover(CH_TILT, 15); animPaso = 1; tAnim = millis(); }
+    else if (animPaso == 1 && dt > 500) { mover(CH_TILT, 50); animActual = ""; }
+  } else if (animActual == "mirar_abajo") {
+    if (animPaso == 0 && dt > 0)   { mover(CH_TILT, 85); animPaso = 1; tAnim = millis(); }
+    else if (animPaso == 1 && dt > 500) { mover(CH_TILT, 50); animActual = ""; }
   } else {
     animActual = "";                             // nombre desconocido: no hacer nada raro
   }
@@ -187,9 +229,12 @@ void pasoVidaPropia() {
     proximoParpadeo = ahora + random(2600, 6200);    // como una persona, irregular
   }
   if (ahora > proximaMirada && animActual == "") {
-    mover(CH_PAN,  random(35, 66));                  // desvios pequenos: mirar, no girar
-    mover(CH_TILT, random(40, 61));
-    proximaMirada = ahora + random(3500, 9000);
+    // Rango ampliado el 2026-11-26: a pedido de Juan Diego, que suba y baje mas la vista en
+    // vez de quedarse casi fijo en el centro. Sigue dentro de lo ya probado contra el
+    // mecanismo real (pan 10/90, tilt 15/90 en probar_oso.py, sin forzar ni hacer ruido).
+    mover(CH_PAN,  random(20, 81));
+    mover(CH_TILT, random(20, 81));
+    proximaMirada = ahora + random(2500, 6000);       // tambien mas frecuente: antes 3.5-9 s
   }
 }
 
@@ -210,6 +255,7 @@ void procesar(const String &linea) {
     case 'M': ponerBoca(resto.toInt()); break;
     case 'E': ponerParpados(constrain(resto.toInt(), 0, 100)); break;
     case 'B': empezarParpadeo(); break;
+    case 'G': empezarGuino(resto.toInt() != 0 ? 1 : 0); break;
     case 'R': reposo(); break;
     case 'A': empezarAnimacion(resto); break;
     case 'I': vidaPropia = (resto.toInt() != 0); break;
@@ -253,6 +299,7 @@ void loop() {
     }
   }
   pasoParpadeo();
+  pasoGuino();
   pasoAnimacion();
   pasoVidaPropia();
   pasoHombreMuerto();

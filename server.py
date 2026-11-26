@@ -62,7 +62,8 @@ class Pipeline:
             for sentence in splitter.flush() if token is None else splitter.feed(token):
                 sentence = clean_for_tts(sentence)
                 if sentence:
-                    yield ("say", sentence, animations.match(sentence), self.tts.synthesize(sentence))
+                    anims = animations.match(sentence) + animations.ambiente()
+                    yield ("say", sentence, anims, self.tts.synthesize(sentence))
 
 
 async def serve(pipeline: Pipeline, port: int):

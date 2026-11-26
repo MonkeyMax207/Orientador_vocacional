@@ -35,7 +35,7 @@ veces en este proyecto se optimizó lo que era cómodo medir en vez de lo que fa
 - **Juez LLM** (`finetune/judge.py`): califica contra el texto fuente, sin ver la respuesta de
   referencia. Verificado contra cuatro casos conocidos antes de confiar en él.
 - **Registro por turno** en `logs/conversacion-*.jsonl` con lo recuperado y los tiempos.
-- **140 comprobaciones** en `test_logic.py`, que pasan en la DGX y en la Pi.
+- **143 comprobaciones** en `test_logic.py`, que pasan en la DGX y en la Pi.
 
 ### El cuerpo
 
@@ -61,7 +61,21 @@ veces en este proyecto se optimizó lo que era cómodo medir en vez de lo que fa
 
 ## Pendiente, por prioridad
 
-### 1. Subir la exactitud del 50,6%
+### 1. Probar contra hardware real el firmware del 2026-11-26
+
+A pedido de Juan Diego: guiño de un solo ojo (`G<0|1>`, canales de ESE ojo nada más), dos
+gestos nuevos (`mirar_arriba`, `mirar_abajo`) y la deriva de "vida propia" más amplia y más
+frecuente (pan/tilt 20-80 cada 2,5-6 s, antes 35-66/40-61 cada 3,5-9 s). Python ya tiene su
+parte (`esp32.guinar`, `animations.ambiente`, 143 comprobaciones) y el `.ino` compila limpio,
+pero **nada de esto se ha probado contra los servos**: el ESP32 no estaba conectado a la Pi
+este día. `probar_oso.py` no cubre todavía el guiño ni los dos gestos nuevos; agregarlos ahí
+antes de subirlo.
+
+**Qué mirar, igual que la vez pasada:** que el guiño no fuerce el párpado contra el tope (es un
+canal que antes solo se movía junto con su pareja del otro ojo, nunca solo) y que el rango de
+mirada más amplio no haga ruido en las puntas.
+
+### 2. Subir la exactitud del 50,6%
 
 El cuello **no es el tamaño del modelo** y tampoco falta de información: k=3, k=5 y k=8 dan
 resultados dentro de 4 puntos mientras el recall del buscador sube de 61,9% a 84,9%. El modelo
@@ -80,7 +94,7 @@ Los caminos, de más a menos prometedor:
 "precisión factual" del quiz: está demostrado que califica respuestas incorrectas por encima de
 respuestas ciertas pero incompletas.
 
-### 2. Latencia
+### 3. Latencia
 
 4-6 s hasta la primera palabra. Las palancas grandes están gastadas: Q4 cuesta 15 puntos de
 error, Whisper `tiny` rompe los nombres propios, y el historial ya está en 3 intercambios.
@@ -91,7 +105,7 @@ Lo que queda:
 - Bajar `silence_ms` de 600 a 400 gana 0,2 s con riesgo de cortar pausas naturales.
 - Revisar si Ollama mantiene el prompt del sistema en caché entre turnos.
 
-### 3. Lo que nunca se midió
+### 4. Lo que nunca se midió
 
 - **Línea base con recuperación** de un modelo sin afinar: cuánto del resultado es el
   fine-tuning y cuánto el grafo. Se prometió desde el principio y sigue sin hacerse.
@@ -100,7 +114,7 @@ Lo que queda:
   los datos para medirlo.
 - **Consumo y temperatura de la Pi** en una sesión larga con servos moviéndose.
 
-### 4. Deuda técnica
+### 5. Deuda técnica
 
 - **24 commits sin subir y `main` muy atrás.** `origin/main` sigue en *"Add implementation plan
   for UAO knowledge RAG"*, de septiembre. La rama `feature/uao-rag` lleva 70 commits, de los
@@ -116,7 +130,7 @@ Lo que queda:
 - Las guías `GUIA-DE-PRUEBAS.md` y los specs de septiembre describen la arquitectura vieja
   (RAG semántico, `qwen2.5:1.5b`) y contradicen al README.
 
-### 5. Aplazados desde el principio
+### 6. Aplazados desde el principio
 
 - **STT con NeMo y TTS con Riva** (subproyectos 2 y 3 del plan de septiembre). El STT son 1,9 s
   de los ~7 s de un turno, así que hay margen real ahí.

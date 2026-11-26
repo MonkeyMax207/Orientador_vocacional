@@ -257,7 +257,10 @@ class Agent:
                 if t_first is None and pausa and (t_filler or slow_played):
                     import numpy as _np
                     self.player.put(_np.zeros(int(self.tts.sample_rate * pausa), dtype=clip.dtype))
-                self.player.put(clip, animations.match(sentence))
+                # match() son los gestos por palabra clave; ambiente() agrega, al azar, un
+                # vistazo arriba/abajo o un guiño aunque la frase no tenga ninguna palabra
+                # clave — para que el oso se mueva mientras habla, no solo entre frase y frase.
+                self.player.put(clip, animations.match(sentence) + animations.ambiente())
                 t_first = t_first or time.perf_counter()
                 spoken.append(sentence)
             if token is None:

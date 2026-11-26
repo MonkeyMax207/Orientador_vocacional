@@ -87,6 +87,10 @@ class Animatronico:
     def parpadear(self) -> None:
         self._enviar("B")
 
+    def guinar(self, ojo: str = "izq") -> None:
+        """Guino de un solo ojo; el otro se queda como estaba. `ojo`: "izq" o "der"."""
+        self._enviar("G1" if ojo == "der" else "G0")
+
     def mirar(self, pan: int, tilt: int) -> None:
         self._enviar(f"L{max(0, min(100, int(pan)))},{max(0, min(100, int(tilt)))}")
 

@@ -86,6 +86,36 @@ def test_animation_keywords():
     assert animations.match("ADIOS, amigo") == ["despedir"]        # case and accents don't matter
     assert animations.match("Me gusta Holanda") == []               # whole words only
     assert animations.match("Hola, hola") == ["saludar"]            # no duplicates
+    assert animations.match("Mira hacia arriba") == ["mirar_arriba"]
+    assert animations.match("Más abajo está la biblioteca") == ["mirar_abajo"]
+
+
+def test_ambient_gesture_cycles_before_repeating():
+    """Pedido de Juan Diego el 2026-11-26: que el oso se mueva mas MIENTRAS habla, no solo por
+    palabra clave. Misma bolsa barajada que fillers.Fillers: agota las 8 opciones (la mitad
+    None, para que no sea un gesto en cada frase) antes de repetir una."""
+    animations._bolsa_ambiente.clear()
+    salidas = [g for _ in range(len(animations.AMBIENTE)) for g in animations.ambiente()]
+    # None se traduce en "sin gesto" (lista vacia): la mitad de la bolsa no deja nada.
+    assert sorted(salidas) == sorted(g for g in animations.AMBIENTE if g)
+    animations._bolsa_ambiente.clear()
+
+
+def test_wink_goes_to_guinar_not_animacion():
+    """guino_izq/guino_der no son un nombre de animacion del firmware (A<nombre>): son su
+    propio comando (G<0|1>), para mover UN ojo sin tocar el otro."""
+    llamadas = []
+
+    class FakeOso:
+        def guinar(self, ojo): llamadas.append(("guinar", ojo))
+        def animacion(self, nombre): llamadas.append(("animacion", nombre))
+
+    animations.conectar(FakeOso())
+    animations.trigger("guino_izq")
+    animations.trigger("guino_der")
+    animations.trigger("saludar")
+    animations.conectar(None)
+    assert llamadas == [("guinar", "izq"), ("guinar", "der"), ("animacion", "saludar")]
 
 
 def test_piper_urls():
@@ -1278,6 +1308,14 @@ def test_named_animations_are_queued_not_overwritten():
     oso._vivo = False
     oso.animacion("saludar"); oso.parpadear(); oso.mirar(10, 90)
     assert oso._cola == ["Asaludar", "B", "L10,90"]
+
+
+def test_wink_sends_the_right_eye():
+    puerto = _PuertoFalso()
+    oso = _oso(puerto)
+    oso._vivo = False
+    oso.guinar("izq"); oso.guinar("der"); oso.guinar()   # sin decir cual: izq por defecto
+    assert oso._cola == ["G0", "G1", "G0"]
 
 
 def test_animations_module_works_without_hardware():
