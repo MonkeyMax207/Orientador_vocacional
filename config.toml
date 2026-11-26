@@ -94,6 +94,11 @@ pausa_tras_filler_s = 0.45
 # del modulo USB, y la voz mexicana con su ritmo ajustado a mano frente al parlante.
 input_device = ["USB PnP MME", "USB PnP Audio Device"]
 output_device = ["USB PnP MME", "USB PnP Audio Device"]
+# El firmware definitivo (firmware/oso_andino/, no el sketch de prueba) probado contra los
+# servos reales el 2026-11-17: parpados, mirada y boca sin ruido ni atascos. Unico puerto serie
+# de esta Pi, asi que ttyUSB0 es estable; si un dia hay mas de un cable USB-serie, usar
+# `ls /dev/ttyUSB*` para confirmar cual es el oso.
+esp32_port = "/dev/ttyUSB0"
 voice = "es_MX-claude-high"
 voice_pace = 1.12            # >1 = habla mas lento con el mismo tono; Piper por defecto sonaba apurado
 sentence_pause_s = 0.35      # silencio tras cada frase: tiempo de respirar

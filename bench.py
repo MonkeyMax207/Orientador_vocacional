@@ -26,7 +26,8 @@ brain.check()
 brain.warmup()
 stt = STT(cfg.whisper_model, cfg.whisper_device, cfg.whisper_compute, cfg.threads)
 # (STT warms itself up inside its constructor)
-tts = TTS(cfg.tts_engine, cfg.voice, cfg.tts_device)
+tts = TTS(cfg.tts_engine, cfg.voice, cfg.tts_device,
+          getattr(cfg, "voice_pace", 1.0), getattr(cfg, "sentence_pause_s", 0.0))
 tts.synthesize("Hola.")
 
 rows = []

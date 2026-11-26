@@ -40,7 +40,8 @@ class Pipeline:
         self.brain.check()
         self.brain.warmup()
         self.stt = STT(cfg.whisper_model, cfg.whisper_device, cfg.whisper_compute, cfg.threads)
-        self.tts = TTS(cfg.tts_engine, cfg.voice, cfg.tts_device)
+        self.tts = TTS(cfg.tts_engine, cfg.voice, cfg.tts_device,
+                       getattr(cfg, "voice_pace", 1.0), getattr(cfg, "sentence_pause_s", 0.0))
         self.tts.synthesize("Hola.")   # warm-up
         self.filler = Fillers(cfg.voice).pick()
         self.previous = ""   # the student's previous turn (topic context for the search)

@@ -68,6 +68,19 @@ TABLA = [
 
 _COMPILADA = [(nombre, re.compile(patron), opciones) for nombre, patron, opciones in TABLA]
 
+# No va en TABLA: no se dispara por lo que dice el estudiante, sino por lo que el modelo YA
+# iba a decir (pendiente #3 del roadmap). El guardia de main.py la usa cuando
+# validate._mentions_absent_program pesca una carrera que la UAO no tiene, a mitad de una
+# respuesta que de otro modo ya estaria sonando.
+INVENTADO = [
+    "Esa carrera no la tenemos en la Autónoma de Occidente. Cuéntame qué te gusta hacer, y te "
+    "digo cuál de las que sí tenemos se parece.",
+    "Mmm, esa no está entre nuestros programas. Dime qué se te da bien y busco una carrera de "
+    "verdad que te quede.",
+    "Esa no la ofrecemos acá. Si me cuentas qué te llama la atención, te digo qué sí tenemos "
+    "parecido.",
+]
+
 
 class Respuestas:
     """Elige de una bolsa barajada, por la misma razon que las muletillas: con random.choice
@@ -87,6 +100,15 @@ class Respuestas:
                     random.shuffle(bolsa)
                 return bolsa.pop(), nombre
         return "", ""
+
+    def fija(self, nombre: str, opciones: list[str]) -> str:
+        """Igual que buscar(), pero para una regla que el llamador ya decidio que aplica (sin
+        pasar por el patron): la usa el guardia de carreras inventadas en main.py."""
+        bolsa = self._bolsas.setdefault(nombre, [])
+        if not bolsa:
+            bolsa.extend(opciones)
+            random.shuffle(bolsa)
+        return bolsa.pop()
 
 
 if __name__ == "__main__":

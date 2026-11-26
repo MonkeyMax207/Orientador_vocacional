@@ -24,13 +24,18 @@ veces en este proyecto se optimizó lo que era cómodo medir en vez de lo que fa
   **precios**, sin pasar por el modelo. 0 s y sin riesgo de invención.
 - **Foco de carrera pegajoso** que se suelta al nombrar otra, y que también escucha lo que
   responde el robot, no solo lo que dice la persona.
+- **Guardia contra carreras inventadas, en vivo** (`main.py`, usando
+  `validate._mentions_absent_program`): cada frase se revisa antes de sintetizarla; si nombra un
+  programa que la UAO no tiene, no se habla y se reemplaza por una respuesta honesta
+  (`respuestas.INVENTADO`). El historial que ve el modelo se corrige al mismo tiempo, para que no
+  "recuerde" haber dicho la invención. Antes solo filtraba el dataset de entrenamiento.
 
 ### La medición
 
 - **Juez LLM** (`finetune/judge.py`): califica contra el texto fuente, sin ver la respuesta de
   referencia. Verificado contra cuatro casos conocidos antes de confiar en él.
 - **Registro por turno** en `logs/conversacion-*.jsonl` con lo recuperado y los tiempos.
-- **137 comprobaciones** en `test_logic.py`, que pasan en la DGX y en la Pi.
+- **140 comprobaciones** en `test_logic.py`, que pasan en la DGX y en la Pi.
 
 ### El cuerpo
 
@@ -38,6 +43,12 @@ veces en este proyecto se optimizó lo que era cómodo medir en vez de lo que fa
   vida propia (parpadeo y mirada espontáneos) y hombre muerto en la boca.
 - **Puente serie** (`esp32.py`) que trata la ausencia de hardware como normal.
 - **Boca sincronizada con la voz** por amplitud, ~21 actualizaciones por segundo.
+- **Probado contra los servos reales** (2026-11-17): el ESP32 traía cargado el sketch de prueba
+  manual, no el firmware definitivo. Compilado y subido con `arduino-cli` desde la propia Pi
+  (hubo que instalarlo: ver nota de red mas abajo); `probar_oso.py` corrió completo contra el
+  hardware — párpados, mirada, boca y los cinco gestos con nombre — sin ruido ni atascos.
+  `esp32_port` ya apunta a `/dev/ttyUSB0` en `config.toml [pi]`, así que el oso se mueve también
+  en conversaciones reales, no solo en la prueba.
 
 ### La infraestructura
 
@@ -50,23 +61,7 @@ veces en este proyecto se optimizó lo que era cómodo medir en vez de lo que fa
 
 ## Pendiente, por prioridad
 
-### 1. Probar el animatrónico con hardware real
-
-**Nada de `esp32.py` ni del firmware se ha probado contra servos.** Está escrito y con pruebas,
-pero las pruebas solo cubren lo que se puede comprobar sin motores.
-
-```bash
-python3 probar_oso.py
-```
-
-**Qué mirar:** que los párpados no fuercen contra el tope, que la boca no zumbe cuando sigue la
-voz, y que los gestos no se pisen con el habla. Si un párpado hace ruido, el límite en
-microsegundos está mal y se corrige **en el firmware**, nunca desde Python.
-
-**Riesgo conocido:** el mini servo de la boca a 21 actualizaciones por segundo puede
-sobrecalentarse. Si pasa, subir `UMBRAL_BOCA` en `esp32.py` para que ignore cambios pequeños.
-
-### 2. Subir la exactitud del 50,6%
+### 1. Subir la exactitud del 50,6%
 
 El cuello **no es el tamaño del modelo** y tampoco falta de información: k=3, k=5 y k=8 dan
 resultados dentro de 4 puntos mientras el recall del buscador sube de 61,9% a 84,9%. El modelo
@@ -85,16 +80,7 @@ Los caminos, de más a menos prometedor:
 "precisión factual" del quiz: está demostrado que califica respuestas incorrectas por encima de
 respuestas ciertas pero incompletas.
 
-### 3. Los tres programas inventados
-
-Requisito duro incumplido: 3 de 200. El grafo ya entrega la lista oficial en preguntas de
-catálogo, pero el modelo sigue inventando nombres en respuestas libres.
-
-**Idea sin probar:** validar la respuesta antes de hablarla. `validate._mentions_absent_program`
-ya existe y se usa en el quiz; aplicarlo en vivo y, si detecta una carrera inexistente,
-reemplazar la respuesta por una negativa escrita a mano. Costaría milisegundos.
-
-### 4. Latencia
+### 2. Latencia
 
 4-6 s hasta la primera palabra. Las palancas grandes están gastadas: Q4 cuesta 15 puntos de
 error, Whisper `tiny` rompe los nombres propios, y el historial ya está en 3 intercambios.
@@ -105,7 +91,7 @@ Lo que queda:
 - Bajar `silence_ms` de 600 a 400 gana 0,2 s con riesgo de cortar pausas naturales.
 - Revisar si Ollama mantiene el prompt del sistema en caché entre turnos.
 
-### 5. Lo que nunca se midió
+### 3. Lo que nunca se midió
 
 - **Línea base con recuperación** de un modelo sin afinar: cuánto del resultado es el
   fine-tuning y cuánto el grafo. Se prometió desde el principio y sigue sin hacerse.
@@ -114,7 +100,7 @@ Lo que queda:
   los datos para medirlo.
 - **Consumo y temperatura de la Pi** en una sesión larga con servos moviéndose.
 
-### 6. Deuda técnica
+### 4. Deuda técnica
 
 - **24 commits sin subir y `main` muy atrás.** `origin/main` sigue en *"Add implementation plan
   for UAO knowledge RAG"*, de septiembre. La rama `feature/uao-rag` lleva 70 commits, de los
@@ -130,7 +116,7 @@ Lo que queda:
 - Las guías `GUIA-DE-PRUEBAS.md` y los specs de septiembre describen la arquitectura vieja
   (RAG semántico, `qwen2.5:1.5b`) y contradicen al README.
 
-### 7. Aplazados desde el principio
+### 5. Aplazados desde el principio
 
 - **STT con NeMo y TTS con Riva** (subproyectos 2 y 3 del plan de septiembre). El STT son 1,9 s
   de los ~7 s de un turno, así que hay margen real ahí.
@@ -153,3 +139,9 @@ costaron horas. Las que más reinciden:
 - Las pruebas escribían en el registro real de conversación y esos turnos falsos se leyeron
   después como reales. Ya está separado.
 - Congelar un proceso con `SIGSTOP` no libera su memoria.
+- La red de la Pi (parece ser la de la UAO) bloquea algunas descargas de software por
+  contenido (FortiGuard), no por certificados. Se ve como un error de TLS normal (`curl: (60)
+  SSL certificate problem`), pero la cadena del certificado viene firmada por Fortinet en vez
+  de por la CA real, y el cuerpo de una respuesta 403 forzada con `--cacert` dice "Página Web No
+  Permitida". Cambiar a otra red (datos del celular) lo resuelve sin tocar certificados del
+  sistema.

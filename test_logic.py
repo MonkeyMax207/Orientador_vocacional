@@ -189,6 +189,7 @@ def _agent(chunks, barge_in):
                             filler_after_s=0.8)
     a.mic, a.vad, a.turns, a.ready_turn = _FakeMic(chunks), _FakeVAD(), vad.TurnDetector(600, 250), None
     a.knowledge, a.user_turns, a.last_reply = None, [], ""
+    a.program_names = ()   # () = sin guardia de carreras inventadas, como un perfil sin grafo
     return a
 
 
@@ -254,6 +255,56 @@ def test_filler_only_when_answer_is_late():
     # A person doesn't say "dame un segundo" when they already know the answer.
     assert not _filler_run(llm_delay_s=0.0)   # answer ready at once → no filler
     assert _filler_run(llm_delay_s=0.8)       # answer late → filler covers the wait
+
+
+def test_guard_replaces_invented_program_and_fixes_history():
+    # Pendiente #3 del roadmap: el modelo nombra una carrera que la UAO no ofrece. La frase no
+    # debe sonar; en su lugar se habla una respuesta honesta de respuestas.INVENTADO.
+    class FakeBrain:
+        # Mismo contrato que brain.Brain.stream_reply: solo escribe en self.history, completo,
+        # dentro de su `finally` — por eso la correccion en main.py tiene que esperar a ese punto.
+        def __init__(self, sentences):
+            self.sentences, self.history = sentences, []
+
+        def stream_reply(self, text, stop, cards=()):
+            self.history.append({"role": "user", "content": text})
+            reply = ""
+            try:
+                for s in self.sentences:
+                    if stop is not None and stop.is_set():
+                        break
+                    reply += s
+                    yield s
+            finally:
+                self.history.append({"role": "assistant", "content": reply})
+
+    class Player:
+        def put(self, audio, anims=()): pass
+        def stop(self): pass
+        def busy(self): return False
+
+    habladas = []
+    a = _agent([], barge_in=False)
+    a.cfg.filler_after_s = 10.0   # que no se cruce ninguna muletilla con la prueba
+    a.player = Player()
+    a.brain = FakeBrain(["Claro, puedes estudiar Medicina. ", "Es una carrera muy linda."])
+    a.program_names = ["Ingeniería Mecatrónica", "Psicología"]   # Medicina no esta en la lista
+    a.fillers = SimpleNamespace(pick=lambda slow=False: np.zeros(3, np.int16))
+    # fija() determinista (siempre la primera opcion) para no depender de random en la prueba.
+    a.respuestas = SimpleNamespace(buscar=lambda texto: ("", ""),
+                                   fija=lambda nombre, opciones: opciones[0])
+    a.stt = SimpleNamespace(transcribe=lambda audio: "¿tienen medicina?")
+    a.tts = SimpleNamespace(synthesize=lambda text: habladas.append(text) or np.zeros(5, np.int16))
+    main.RECORDINGS = main.CONVERSACIONES = Path(tempfile.mkdtemp())
+
+    a.respond(np.zeros(512, np.float32))
+
+    assert habladas == [respuestas.INVENTADO[0]]           # ni la primera frase se habla
+    assert "Medicina" not in habladas[0]
+    assert a.last_reply == respuestas.INVENTADO[0]
+    # El historial que vera el modelo en el siguiente turno no debe contener la invencion.
+    assert a.brain.history[-1] == {"role": "assistant", "content": respuestas.INVENTADO[0]}
+    assert "Medicina" not in a.brain.history[-1]["content"]
 
 
 FIXTURE = Path(__file__).parent / "knowledge" / "fixtures" / "ingenieria-mecatronica.html"

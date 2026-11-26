@@ -24,7 +24,8 @@ from audio_io import SAMPLE_RATE, Mic, Player, save_wav, to_int16
 from brain import llm_worker, make_brain
 from config import DEFAULT_PROFILE, load_config
 from fillers import Fillers
-from respuestas import Respuestas
+from finetune import validate
+from respuestas import INVENTADO, Respuestas
 from rag import make_retriever
 from sentences import SentenceSplitter, clean_for_tts
 from stt import STT, clean
@@ -54,6 +55,7 @@ class Agent:
         # UAO knowledge is optional (knowledge/chunks.json); the LLM decides when to search it.
         self.knowledge, self.find = make_retriever(cfg)
         names = self.knowledge.program_names() if self.knowledge else ()
+        self.program_names = names   # pendiente #3 del roadmap: guardia contra carreras inventadas
         self.brain = make_brain(cfg, program_names=names)
         self.brain.check()     # fail fast if Ollama is down or the model is missing
         self.brain.warmup()    # load the LLM + cache the system prompt
@@ -206,7 +208,7 @@ class Agent:
 
         splitter, spoken = SentenceSplitter(), []
         t_sentence = t_first = None
-        slow_played = False
+        slow_played = guardia = False
         while True:
             if self.user_interrupting():
                 stop.set()
@@ -227,8 +229,23 @@ class Agent:
             # None = the LLM finished: flush the last partial sentence.
             for sentence in splitter.flush() if token is None else splitter.feed(token):
                 sentence = clean_for_tts(sentence)
-                if not sentence:
+                # Una vez disparado el guardia, se siguen vaciando los tokens que ya venian en
+                # camino (para llegar al `None` y dejar que stream_reply cierre su historial:
+                # ver mas abajo), pero no se habla ninguna frase mas de esta respuesta.
+                if not sentence or guardia:
                     continue
+                # Pendiente #3 del roadmap: antes de hablarla, se revisa si la frase nombra una
+                # carrera que la UAO no tiene. validate.py ya hacia esto solo para el dataset de
+                # entrenamiento; aqui se aplica en vivo, frase por frase, sin esperar a que
+                # termine toda la respuesta (eso costaria los mismos segundos que ya tarda).
+                if self.program_names:
+                    inventadas = validate._mentions_absent_program(sentence, self.program_names)
+                    if inventadas:
+                        print(f"[guardia] se iba a decir una carrera inexistente {inventadas}; "
+                              f"respondo con honestidad en su lugar", flush=True)
+                        stop.set()   # cortar aqui: seguir generando el resto no sirve de nada
+                        sentence = self.respuestas.fija("inventado", INVENTADO)
+                        guardia = True
                 t_sentence = t_sentence or time.perf_counter()
                 # SPEAKING: synthesize and queue. It plays right after the filler/previous sentence.
                 clip = self.tts.synthesize(sentence)
@@ -246,6 +263,14 @@ class Agent:
             if token is None:
                 break
 
+        if guardia:
+            # El historial que ve el modelo debe ser lo que en verdad se dijo, no el texto
+            # completo que alcanzo a generar antes de que stop.set() lo cortara: si no se
+            # corrige aqui, Orienta "recuerda" haber nombrado la carrera inventada y puede
+            # insistir en ella el turno siguiente. Se espera a este punto (no justo al
+            # disparar el guardia) porque stream_reply solo escribe la entrada definitiva en
+            # su `finally`, que no ha corrido todavia cuando llega el token que la dispara.
+            self.brain.history[-1] = {"role": "assistant", "content": " ".join(spoken)}
         print(f"Orienta: {' '.join(spoken)}", flush=True)
         self.last_reply = " ".join(spoken)
         # El 2026-11-17 la primera conversacion real del robot se perdio al cerrar la terminal, y
