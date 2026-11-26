@@ -33,6 +33,10 @@
  *                   mirar_arriba, mirar_abajo
  *   I<0|1>          vida propia (parpadeo y mirada automaticos) apagada o encendida
  *   P               ping; responde "OK" (la Pi lo usa para saber que hay alguien)
+ *   U<canal>,<us>   SOLO CALIBRACION: pulso crudo en microsegundos, sin pasar por los limites
+ *                   de inicializarLimites() ni por el mapeo 0-100. Sirve para encontrar, viendo
+ *                   el mecanismo en vivo, los microsegundos reales de cerrada/abierta de un
+ *                   servo antes de escribirlos ahi. Ver calibrar_servo.py.
  */
 
 #include <Wire.h>
@@ -265,6 +269,19 @@ void procesar(const String &linea) {
       if (coma > 0) {
         mover(CH_PAN,  constrain(resto.substring(0, coma).toInt(), 0, 100));
         mover(CH_TILT, constrain(resto.substring(coma + 1).toInt(), 0, 100));
+      }
+      break;
+    }
+    case 'U': {
+      int coma = resto.indexOf(',');
+      if (coma > 0) {
+        int canal = constrain(resto.substring(0, coma).toInt(), 0, 15);
+        // 500-2500 us: el rango seguro de casi cualquier mini servo de pulso, de barrera
+        // contra un numero mal escrito (nada que ver con los limites de cada canal, que
+        // todavia no se conocen para este servo: por eso este comando no los usa).
+        int us = constrain(resto.substring(coma + 1).toInt(), 500, 2500);
+        pwm.writeMicroseconds(canal, us);
+        Serial.print("canal "); Serial.print(canal); Serial.print(" -> "); Serial.println(us);
       }
       break;
     }
